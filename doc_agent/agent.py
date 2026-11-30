@@ -20,7 +20,7 @@ os.makedirs(AGENT_CACHE_DIR, exist_ok=True)
 
 memory = MemorySaver(
     serde=JsonPlusSerializer(
-        allowed_msgpack_modules=[("doc_agent.agent", "AgentResponse")]
+        allowed_msgpack_modules=[("doc_agent.agent", "DocAgentResponse")]
     )
 )
 
@@ -28,6 +28,8 @@ memory = MemorySaver(
 class DocAgentState(AgentState):
     upload_pdf_path: NotRequired[str]
     parsed_json_path: NotRequired[str]
+    cropped_page_json_path: NotRequired[str]
+    cropped_block_json_path: NotRequired[str]
 
 
 class DocAgentRequest(BaseModel):
@@ -96,7 +98,11 @@ class DocAgent:
 
     def __init__(self):
         self.model = ChatGoogleGenerativeAI(model="gemini-3.8-flash")
-        self.tools = [convert_pdf_to_json, get_local_json_file, upload_files]
+        self.tools = [
+            upload_files,
+            convert_pdf_to_json,
+            get_local_json_file,
+        ]
         self.graph = create_agent(
             model=self.model,
             tools=self.tools,

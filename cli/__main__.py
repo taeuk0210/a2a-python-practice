@@ -29,12 +29,18 @@ async def send_message(agent_card: AgentCard, context_id: str):
             }
         )
         async for chunk in client.send_message(request):
-            if chunk.HasField("status_update") and chunk.status_update.status.HasField(
-                "message"
-            ):
-                print(f"[AGENT]: {chunk.status_update.status.message.parts[-1].text}")
-            if chunk.HasField("artifact_update"):
-                print(f"[AGENT]: {chunk.artifact_update.artifact.parts[-1].text}")
+            try:
+                if chunk.HasField(
+                    "status_update"
+                ) and chunk.status_update.status.HasField("message"):
+                    print(
+                        f"[AGENT]: {chunk.status_update.status.message.parts[-1].text}"
+                    )
+                if chunk.HasField("artifact_update"):
+                    print(f"[AGENT]: {chunk.artifact_update.artifact.parts[-1].text}")
+
+            except Exception as e:
+                print(f"[AGENT]: 작업 중 에러가 발생했습니다. {e}")
 
 
 async def main():
@@ -50,8 +56,6 @@ async def main():
     context_id = uuid4().hex
     while True:
         await send_message(agent_card=agent_card, context_id=context_id)
-
-    return
 
 
 if __name__ == "__main__":
