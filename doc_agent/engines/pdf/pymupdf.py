@@ -1,4 +1,6 @@
+import base64
 from collections import deque
+from typing import Literal
 
 import pymupdf
 import numpy as np
@@ -43,6 +45,7 @@ def _merge(
     ]
 
     block = {
+        "block_id": max(b["block_id"] for b in blocks),
         "page_index": blocks[0]["page_index"],
         "block_type": blocks[0]["block_type"],
         "bbox": bbox,
@@ -57,12 +60,12 @@ def _merge(
 
 def extract_blocks(
     pdf_input_path: str,
-    page_indices: list[int] = [],
+    page_indices: list[int] | None = None,
 ):
+    block_id = 0
     extracted = []
     with pymupdf.open(pdf_input_path) as doc:
-        if not page_indices:
-            page_indices = list(range(doc.page_count))
+        page_indices = page_indices or list(range(doc.page_count))
 
         for page_index in page_indices:
             if page_index >= doc.page_count:
@@ -80,8 +83,10 @@ def extract_blocks(
                     if not text:
                         continue
 
+                    block_id += 1
                     extracted.append(
                         {
+                            "block_id": block_id,
                             "page_index": page_index,
                             "block_type": "TEXT",
                             "bbox": _clip_bbox(line.get("bbox", None), page.rect),
@@ -90,8 +95,10 @@ def extract_blocks(
                     )
 
             for info in page.get_image_info():
+                block_id += 1
                 extracted.append(
                     {
+                        "block_id": block_id,
                         "page_index": page_index,
                         "block_type": "IMAGE",
                         "bbox": _clip_bbox(info.get("bbox", None), page.rect),
@@ -116,8 +123,10 @@ def extract_blocks(
                         xs.extend([item[1].x, item[2].x, item[3].x, item[4].x])
                         ys.extend([item[1].y, item[2].y, item[3].y, item[4].y])
 
+                block_id += 1
                 extracted.append(
                     {
+                        "block_id": block_id,
                         "page_index": page_index,
                         "block_type": "IMAGE",
                         "bbox": _clip_bbox(
@@ -250,7 +259,7 @@ def filter_blocks(
             mask = np.where(same_box, mask & upper_triangle, mask)
             remove_indices = np.any(mask, axis=0)
             filtered.extend(
-                [blks[i] for i in range(len(blks)) if i not in remove_indices]
+                [b for b, is_remove in zip(blks, remove_indices) if not is_remove]
             )
 
     # area-overlap
@@ -263,5 +272,59 @@ def filter_blocks(
             if area <= image_min_area:
                 remove_indices.append(i)
 
-    filtered = [filtered[i] for i in range(len(filtered)) if i not in remove_indices]
+    filtered = [b for i, b in enumerate(filtered) if i not in remove_indices]
     return _sort(filtered)
+
+
+def _crop_to_image_url(
+    page: pymupdf.Page,
+    bbox: list[float],
+    crop_margin: float = 5.0,
+) -> str:
+    x0, y0, x1, y1 = bbox
+    x0, y0, x1, y1 = (
+        x0 - crop_margin,
+        y0 - crop_margin,
+        x1 + crop_margin,
+        y1 + crop_margin,
+    )
+    bbox_margin = pymupdf.Rect([x0, y0, x1, y1]) & page.rect
+
+    pixmap = page.get_pixmap(clip=bbox_margin, dpi=150)
+    pixmap_bytes = pixmap.tobytes()
+    base64_str = base64.b64encode(pixmap_bytes).decode("utf-8")
+    return f"data:image/png;base64,{base64_str}"
+
+
+def crop_blocks(
+    pdf_input_path: str,
+    blocks: list[dict],
+    mode: Literal["block", "page"] = "block",
+) -> list[dict]:
+    page_indices = _get_page_indices(blocks)
+
+    cropped = []
+    with pymupdf.open(pdf_input_path) as doc:
+        for page_index in page_indices:
+            page = doc[page_index]
+
+            if mode == "page":
+                cropped.append(
+                    {
+                        "page_index": page_index,
+                        "image_url": _crop_to_image_url(page, page.rect),
+                    }
+                )
+
+            elif mode == "block":
+                page_blocks = [b for b in blocks if b["page_index"] == page_index]
+                for b in page_blocks:
+                    cropped.append(
+                        {
+                            "block_id": b["block_id"],
+                            "page_index": b["page_index"],
+                            "image_url": _crop_to_image_url(page, b["bbox"]),
+                        }
+                    )
+
+    return cropped
