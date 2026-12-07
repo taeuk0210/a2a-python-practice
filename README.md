@@ -29,19 +29,12 @@ Host 도 마찬가지임 wrapping 느낌으로 SubAgent의 response를 Streaming
 SubAgent 는 그냥 독립된 하나로 보고 생각하는게 맞음
 CLI는 단순히 렌더러 역할만 하기
 
-CLI
-- USER와 HostAgent를 이어주는 인터페이스
-- 기본적으로 user<->agent 간 대화를 나누며 필요시 다른 agent의 메세지도 출력해야 함
-  
-HostAgent
-- role: USER와 인터페이스하면서 유저 요청을 알잘딱깔센으로 다른 Agent로 토스함
-- tools: 
-    - send_message(): 요청에 따라서 그냥 Streaming 할지 PushNotification 할지 나누기
-    - get_task(): 태스크 결과 땡겨오는 거
-
 DocAgent
 - role: 문서 처리하는 Agent 로 요청에 맞게 이것저것 작업함
 - tools:
     - convert_pdf_to_json(pdf_path: str, page_indices: List[int], json_path: str): pdf -> json 형식으로 파싱
     - post_process_json(pdf_path: str, page_indices: List[int], json_path: str): json, pdf page 함께 제공해서 json 후처리(묶을수 있어야 함)
 
+Ex3) [계획] RAG Agent
+문서검색을 하나의 Tool 로 놓고 질의 입력시 에이전트가 문서검색 필요한지 아닌지 찾고 기존 체크포인터로 맥락 관리까지 그냥 자동으로 가져가기
+tool 은 그냥 retrieve_documents(query: str, doc_filter: dict) 이정도?

@@ -4,7 +4,8 @@ from a2a.server.events.event_queue_v2 import EventQueue
 from a2a.server.tasks import TaskUpdater
 from a2a.types import Part, Task, TaskState, InternalError
 
-from doc_agent.agent import DocAgent, DocAgentRequest
+from doc_agent.types import DocAgentRequest
+from doc_agent.agent import DocAgent
 
 
 class DocAgentExecutor(AgentExecutor):

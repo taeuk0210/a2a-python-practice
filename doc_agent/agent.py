@@ -1,7 +1,7 @@
-from typing import AsyncIterable, Literal, NotRequired
-from pydantic import BaseModel
+from typing import AsyncIterable
+
 from langchain_core.messages import AIMessage, ToolMessage
-from langchain.agents import create_agent, AgentState
+from langchain.agents import create_agent
 from langchain_google_genai import ChatGoogleGenerativeAI
 
 from langgraph.checkpoint.memory import MemorySaver
@@ -9,13 +9,15 @@ from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from langgraph.errors import GraphRecursionError
 
 from doc_agent.tools import *
+from doc_agent.types import *
+from doc_agent.prompts import *
 
 from dotenv import load_dotenv
 
 load_dotenv()
 
-AGENT_CACHE_DIR = "doc_agent/cache/"
-os.makedirs(AGENT_CACHE_DIR, exist_ok=True)
+DOC_AGENT_CACHE = os.environ["DOC_AGENT_CACHE"]
+os.makedirs(DOC_AGENT_CACHE, exist_ok=True)
 
 
 memory = MemorySaver(
@@ -23,23 +25,6 @@ memory = MemorySaver(
         allowed_msgpack_modules=[("doc_agent.agent", "DocAgentResponse")]
     )
 )
-
-
-class DocAgentState(AgentState):
-    upload_pdf_path: NotRequired[str]
-    parsed_json_path: NotRequired[str]
-    cropped_page_json_path: NotRequired[str]
-    cropped_block_json_path: NotRequired[str]
-
-
-class DocAgentRequest(BaseModel):
-    context_id: str
-    user_input: str
-
-
-class DocAgentResponse(BaseModel):
-    status: Literal["INPUT_REQUIRED", "WORKING", "FAILED", "COMPLETED"]
-    message: str
 
 
 class DocAgent:
@@ -81,20 +66,6 @@ class DocAgent:
             "examples": ["Explain the JSON schema."],
         },
     ]
-    SYSTEM_INSTRUCTION = """
-# Role
-당신은 문서 처리 및 정보 추출을 담당하는 전문 에이전트입니다.
-
-# Available Tools
-당신은 다음 두 가지 도구를 활용하여 사용자의 요청을 수행합니다.
-1. **문서 변환 (PDF2JSON)**: PDF 문서를 구조화된 JSON 형식으로 변환합니다.
-2. **로컬 JSON 조회**: 도구에서 로컬에 저장된 JSON 파일을 읽고 문자열로 전달합니다. 이 내용을 확인하여 사용자가 요청한 정보를 추출 및 제공합니다.
-3. **파일 업로드**: 파일 경로를 입력받아 파일을 업로드 합니다.
-
-# Guidelines
-- 사용자의 요청이 PDF 변환인지, 기존에 저장된 JSON 파일에서의 정보 조회인지 정확히 파악하여 적절한 도구를 호출하세요.
-- JSON 파일의 내용을 바탕으로 답변할 때는 파일에 실제로 존재하는 정보만 근거로 정확하게 제공하세요.
-""".strip()
 
     def __init__(self):
         self.model = ChatGoogleGenerativeAI(model="gemini-3.8-flash")
@@ -107,7 +78,7 @@ class DocAgent:
             model=self.model,
             tools=self.tools,
             checkpointer=memory,
-            system_prompt=self.SYSTEM_INSTRUCTION,
+            system_prompt=SYSTEM_INSTRUCTION,
             response_format=DocAgentResponse,
             state_schema=DocAgentState,
         )
@@ -117,7 +88,7 @@ class DocAgent:
         config = {
             "configurable": {
                 "thread_id": req.context_id,
-                "upload_file_dir": os.path.join(AGENT_CACHE_DIR, req.context_id),
+                "upload_file_dir": os.path.join(DOC_AGENT_CACHE, req.context_id),
             },
             "recursion_limit": 10,
         }
