@@ -1,9 +1,9 @@
 import os
 import json
 
-from typing import Any
-
 from a2a.types import AgentCard
+
+from base.agent import BaseAgent
 
 
 def json_dump(jsonpath: str, data: dict):
@@ -17,7 +17,7 @@ def json_load(jsonpath: str) -> dict | list:
         return json.load(f)
 
 
-def agent_to_agent_card(agent: Any) -> AgentCard:
+def agent_to_agent_card(agent: BaseAgent) -> AgentCard:
     return AgentCard(
         name=agent.NAME,
         version=agent.VERSION,

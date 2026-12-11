@@ -1,9 +1,13 @@
+import io
 import base64
+
 from collections import deque
-from typing import Literal
 
 import pymupdf
 import numpy as np
+from PIL import Image, ImageDraw
+
+from doc_agent.utils import json_dump, json_load
 
 
 def _get_page_indices(blocks: list[dict]) -> list[int]:
@@ -58,13 +62,25 @@ def _merge(
     return block
 
 
-def extract_blocks(
-    pdf_input_path: str,
+def parse_block_from_pdf(
+    input_pdf_path: str,
     page_indices: list[int] | None = None,
-):
+    merge_threshold: float = 10.0,
+    filter_tolerance: float = 2.0,
+    image_min_area: float = 2.0,
+) -> str:
+    """Parses blocks using python-pdf library
+    - Extracts blocks from the PDF
+    - Merges nearby blocks and
+    - Filters small blocks that are sufficiently contained within larger blocks"""
+
+    parsed_json_path = input_pdf_path.replace("pdf", "parse.json")
+
+    # Extract phase
+
     block_id = 0
     extracted = []
-    with pymupdf.open(pdf_input_path) as doc:
+    with pymupdf.open(input_pdf_path) as doc:
         page_indices = page_indices or list(range(doc.page_count))
 
         for page_index in page_indices:
@@ -86,7 +102,7 @@ def extract_blocks(
                     block_id += 1
                     extracted.append(
                         {
-                            "block_id": block_id,
+                            "block_id": f"b{block_id}",
                             "page_index": page_index,
                             "block_type": "TEXT",
                             "bbox": _clip_bbox(line.get("bbox", None), page.rect),
@@ -98,7 +114,7 @@ def extract_blocks(
                 block_id += 1
                 extracted.append(
                     {
-                        "block_id": block_id,
+                        "block_id": f"b{block_id}",
                         "page_index": page_index,
                         "block_type": "IMAGE",
                         "bbox": _clip_bbox(info.get("bbox", None), page.rect),
@@ -126,7 +142,7 @@ def extract_blocks(
                 block_id += 1
                 extracted.append(
                     {
-                        "block_id": block_id,
+                        "block_id": f"b{block_id}",
                         "page_index": page_index,
                         "block_type": "IMAGE",
                         "bbox": _clip_bbox(
@@ -135,14 +151,9 @@ def extract_blocks(
                     }
                 )
 
-    return _sort(extracted)
+    # Merge phase
 
-
-def merge_blocks(
-    blocks: list[dict],
-    threshold: float = 5.0,
-):
-    page_indices = _get_page_indices(blocks)
+    blocks = _sort(extracted)
     block_types = _get_block_types(blocks)
 
     merged = []
@@ -173,7 +184,7 @@ def merge_blocks(
             y1 = bboxes[:, 3].reshape(-1, 1)
             dx = np.maximum(0, np.maximum(x0 - x1.T, x0.T - x1))
             dy = np.maximum(0, np.maximum(y0 - y1.T, y0.T - y1))
-            mask = (dx <= threshold) & (dy <= threshold)
+            mask = (dx <= merge_threshold) & (dy <= merge_threshold)
 
             visited = np.zeros(n, dtype=bool)
             groups = []
@@ -202,16 +213,9 @@ def merge_blocks(
             for group in groups:
                 merged.append(_merge(blocks=[blks[i] for i in group]))
 
-    return _sort(merged)
+    # Filter phase
 
-
-def filter_blocks(
-    blocks: list[dict],
-    eps: float = 5.0,
-    image_min_area: float = 10.0,
-):
-    page_indices = _get_page_indices(blocks)
-    block_types = _get_block_types(blocks)
+    blocks = _sort(merged)
 
     filtered = []
 
@@ -240,20 +244,20 @@ def filter_blocks(
             b1 = bboxes[:, np.newaxis, :]
             b2 = bboxes[np.newaxis, :, :]
 
-            contains_x = (b1[..., 0] - eps <= b2[..., 0]) & (
-                b1[..., 2] + eps >= b2[..., 2]
+            contains_x = (b1[..., 0] - filter_tolerance <= b2[..., 0]) & (
+                b1[..., 2] + filter_tolerance >= b2[..., 2]
             )
-            contains_y = (b1[..., 1] - eps <= b2[..., 1]) & (
-                b1[..., 3] + eps >= b2[..., 3]
+            contains_y = (b1[..., 1] - filter_tolerance <= b2[..., 1]) & (
+                b1[..., 3] + filter_tolerance >= b2[..., 3]
             )
             mask = contains_x & contains_y
             np.fill_diagonal(mask, False)
 
             same_box = (
-                (np.abs(b1[..., 0] - b2[..., 0]) <= eps)
-                & (np.abs(b1[..., 1] - b2[..., 1]) <= eps)
-                & (np.abs(b1[..., 2] - b2[..., 2]) <= eps)
-                & (np.abs(b1[..., 3] - b2[..., 3]) <= eps)
+                (np.abs(b1[..., 0] - b2[..., 0]) <= filter_tolerance)
+                & (np.abs(b1[..., 1] - b2[..., 1]) <= filter_tolerance)
+                & (np.abs(b1[..., 2] - b2[..., 2]) <= filter_tolerance)
+                & (np.abs(b1[..., 3] - b2[..., 3]) <= filter_tolerance)
             )
             upper_triangle = np.triu(np.ones_like(mask, dtype=bool), k=1)
             mask = np.where(same_box, mask & upper_triangle, mask)
@@ -273,13 +277,18 @@ def filter_blocks(
                 remove_indices.append(i)
 
     filtered = [b for i, b in enumerate(filtered) if i not in remove_indices]
-    return _sort(filtered)
+
+    blocks = _sort(filtered)
+
+    json_dump(parsed_json_path, blocks)
+
+    return parsed_json_path
 
 
-def _crop_to_image_url(
+def _crop(
     page: pymupdf.Page,
     bbox: list[float],
-    crop_margin: float = 5.0,
+    crop_margin: float = 2.0,
 ) -> str:
     x0, y0, x1, y1 = bbox
     x0, y0, x1, y1 = (
@@ -288,43 +297,140 @@ def _crop_to_image_url(
         x1 + crop_margin,
         y1 + crop_margin,
     )
-    bbox_margin = pymupdf.Rect([x0, y0, x1, y1]) & page.rect
+    clip = pymupdf.Rect([x0, y0, x1, y1]) & page.rect
 
-    pixmap = page.get_pixmap(clip=bbox_margin, dpi=150)
+    pixmap = page.get_pixmap(clip=clip, dpi=150)
     pixmap_bytes = pixmap.tobytes()
-    base64_str = base64.b64encode(pixmap_bytes).decode("utf-8")
+    base64_str = base64.b64encode(pixmap_bytes).decode("ascii")
     return f"data:image/png;base64,{base64_str}"
 
 
-def crop_blocks(
-    pdf_input_path: str,
-    blocks: list[dict],
-    mode: Literal["block", "page"] = "block",
-) -> list[dict]:
+def _crop_with_overlay(
+    page: pymupdf.Page,
+    page_blocks: list[dict],
+    crop_margin: float = 2.0,
+    scale: float = 2.0,
+    bbox_color: tuple[int] = (230, 40, 40),
+) -> str:
+    page_rect = page.rect
+    clip = pymupdf.Rect(
+        page_rect.x0 - crop_margin,
+        page_rect.y0 - crop_margin,
+        page_rect.x1 + crop_margin,
+        page_rect.y1 + crop_margin,
+    )
+    clip &= page_rect
+
+    pix = page.get_pixmap(
+        matrix=pymupdf.Matrix(scale, scale),
+        clip=clip,
+        alpha=False,
+    )
+
+    image = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
+    draw = ImageDraw.Draw(image)
+
+    scale_x = pix.width / clip.width
+    scale_y = pix.height / clip.height
+
+    for block in page_blocks:
+        bbox = block.get("bbox")
+        block_id = str(block.get("block_id", ""))
+
+        if not bbox or len(bbox) != 4:
+            continue
+
+        x1, y1, x2, y2 = map(float, bbox)
+
+        x1 = max(x1, clip.x0)
+        y1 = max(y1, clip.y0)
+        x2 = min(x2, clip.x1)
+        y2 = min(y2, clip.y1)
+
+        if x1 >= x2 or y1 >= y2:
+            continue
+
+        px1 = round((x1 - clip.x0) * scale_x)
+        py1 = round((y1 - clip.y0) * scale_y)
+        px2 = round((x2 - clip.x0) * scale_x)
+        py2 = round((y2 - clip.y0) * scale_y)
+
+        draw.rectangle((px1, py1, px2, py2), outline=bbox_color, width=3)
+
+        label = block_id
+        text_box = draw.textbbox((0, 0), label)
+        label_width = text_box[2] - text_box[0] + 8
+        label_height = text_box[3] - text_box[1] + 6
+
+        label_x = px1
+        label_y = py1 - label_height
+        if label_y < 0:
+            label_y = py1
+
+        draw.rectangle(
+            (label_x, label_y, label_x + label_width, label_y + label_height),
+            fill=bbox_color,
+        )
+        draw.text((label_x + 4, label_y + 2), label, fill=(255, 255, 255))
+
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG")
+    encoded = base64.b64encode(buffer.getvalue()).decode("ascii")
+    return f"data:image/png;base64,{encoded}"
+
+
+def crop_block_from_pdf(
+    input_pdf_path: str,
+    parsed_json_path: str,
+    mode: str,
+) -> str:
+    """Crops blocks using python-pdf library
+    mode:
+    - P: Page cropping
+    - O: Page cropping with block bbox overlay
+    - B: block bbox cropping"""
+
+    cropped_json_path = input_pdf_path.replace("pdf", f"crop.{mode}.json")
+
+    blocks = json_load(parsed_json_path)
     page_indices = _get_page_indices(blocks)
 
     cropped = []
-    with pymupdf.open(pdf_input_path) as doc:
+    with pymupdf.open(input_pdf_path) as doc:
         for page_index in page_indices:
             page = doc[page_index]
+            page_blocks = [b for b in blocks if b["page_index"] == page_index]
 
-            if mode == "page":
-                cropped.append(
-                    {
-                        "page_index": page_index,
-                        "image_url": _crop_to_image_url(page, page.rect),
-                    }
-                )
-
-            elif mode == "block":
-                page_blocks = [b for b in blocks if b["page_index"] == page_index]
-                for b in page_blocks:
+            if "P" in mode:
+                if "O" in mode:
                     cropped.append(
                         {
-                            "block_id": b["block_id"],
-                            "page_index": b["page_index"],
-                            "image_url": _crop_to_image_url(page, b["bbox"]),
+                            "crop_type": "OVERLAY",
+                            "page_index": page_index,
+                            "image_url": _crop_with_overlay(page, page_blocks),
                         }
                     )
 
-    return cropped
+                else:
+                    cropped.append(
+                        {
+                            "crop_type": "PAGE",
+                            "page_index": page_index,
+                            "image_url": _crop(page, page.rect),
+                        }
+                    )
+
+            if "B" in mode:
+                for b in page_blocks:
+                    cropped.append(
+                        {
+                            "crop_type": "BLOCK",
+                            "block_id": b["block_id"],
+                            "page_index": page_index,
+                            "image_url": _crop(page, b["bbox"]),
+                        }
+                    )
+
+    json_dump(cropped_json_path, cropped)
+
+    return cropped_json_path

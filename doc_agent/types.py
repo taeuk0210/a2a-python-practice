@@ -5,10 +5,12 @@ from langchain.agents import AgentState
 
 
 class DocAgentState(AgentState):
-    upload_pdf_path: NotRequired[str]
+    upload_file_dir: NotRequired[str]
+    input_pdf_path: NotRequired[str]
     parsed_json_path: NotRequired[str]
-    cropped_page_json_path: NotRequired[str]
-    cropped_block_json_path: NotRequired[str]
+    cropped_json_path: NotRequired[str]
+    grouped_json_path: NotRequired[str]
+    corrected_json_path: NotRequired[str]
 
 
 class DocAgentRequest(BaseModel):

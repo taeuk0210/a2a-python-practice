@@ -1,3 +1,5 @@
+import os
+import shutil
 from typing import AsyncIterable
 
 from langchain_core.messages import AIMessage, ToolMessage
@@ -8,26 +10,35 @@ from langgraph.checkpoint.memory import MemorySaver
 from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from langgraph.errors import GraphRecursionError
 
-from doc_agent.tools import *
+from base.agent import BaseAgent
+from doc_agent.tools import (
+    view_json_tool,
+    upload_file_tool,
+    group_block_by_vlm_tool,
+    crop_block_from_pdf_tool,
+    correct_block_by_vlm_tool,
+    parse_block_from_pdf_tool,
+)
 from doc_agent.types import *
-from doc_agent.prompts import *
+from doc_agent.prompts import SYSTEM_INSTRUCTION
 
 from dotenv import load_dotenv
 
 load_dotenv()
 
 DOC_AGENT_CACHE = os.environ["DOC_AGENT_CACHE"]
+shutil.rmtree(DOC_AGENT_CACHE)
 os.makedirs(DOC_AGENT_CACHE, exist_ok=True)
 
 
 memory = MemorySaver(
     serde=JsonPlusSerializer(
-        allowed_msgpack_modules=[("doc_agent.agent", "DocAgentResponse")]
+        allowed_msgpack_modules=[("doc_agent.types", "DocAgentResponse")]
     )
 )
 
 
-class DocAgent:
+class DocAgent(BaseAgent):
     NAME = "Doc Agent"
     VERSION = "1.0.0"
     DESCRIPTION = "Support for document-related processing."
@@ -45,34 +56,44 @@ class DocAgent:
     }
     SKILLS = [
         {
-            "id": "upload_files",
-            "name": "Upload files Tool",
-            "description": "Use this tool when uploading and managing files for specific contexts.",
-            "tags": ["upload"],
-            "examples": ["Upload this pdf file."],
+            "id": "parse_block_from_pdf_tool",
+            "name": "JSON parsing tool",
+            "description": "Use this tool for parsing json component from PDF.",
+            "tags": ["parsing"],
+            "examples": ["parsing this pdf file to json file"],
         },
         {
-            "id": "convert_pdf_to_json",
-            "name": "Convert Pdf To Json Tool",
-            "description": "Use this tool for converting pdf to json.",
-            "tags": ["convert"],
-            "examples": ["Convert this pdf file to json file"],
+            "id": "crop_block_from_pdf_tool",
+            "name": "Image crop tool",
+            "description": "Use this tool for cropping image from PDF with JSON information.",
+            "tags": ["cropping"],
+            "examples": ["Crop this pdf file with this JSON"],
         },
         {
-            "id": "get_local_json_file",
-            "name": "Get Local Json File Tool",
-            "description": "Use this tool to find information of the loacl JSON file.",
-            "tags": ["json"],
-            "examples": ["Explain the JSON schema."],
+            "id": "group_block_by_vlm_tool",
+            "name": "VLM grouping tool",
+            "description": "Use this tool for grouping blocks by VLM processing.",
+            "tags": ["grouping"],
+            "examples": ["grouping this blocks"],
+        },
+        {
+            "id": "correct_block_by_vlm_tool",
+            "name": "VLM correcting tool",
+            "description": "Use this tool for correcting text by VLM processing.",
+            "tags": ["correcting"],
+            "examples": ["Correct this JSON blocks"],
         },
     ]
 
     def __init__(self):
         self.model = ChatGoogleGenerativeAI(model="gemini-3.8-flash")
         self.tools = [
-            upload_files,
-            convert_pdf_to_json,
-            get_local_json_file,
+            upload_file_tool,
+            view_json_tool,
+            parse_block_from_pdf_tool,
+            crop_block_from_pdf_tool,
+            group_block_by_vlm_tool,
+            correct_block_by_vlm_tool,
         ]
         self.graph = create_agent(
             model=self.model,
@@ -90,7 +111,7 @@ class DocAgent:
                 "thread_id": req.context_id,
                 "upload_file_dir": os.path.join(DOC_AGENT_CACHE, req.context_id),
             },
-            "recursion_limit": 10,
+            "recursion_limit": 15,
         }
         try:
             # response tool call

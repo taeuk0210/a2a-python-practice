@@ -39,7 +39,7 @@ logger.addHandler(handler)
 @click.command()
 @click.option("--host", "host", default=DOC_AGENT_HOST)
 @click.option("--port", "port", default=DOC_AGENT_PORT)
-def main(host, port):
+def main(host: str, port: str):
     try:
         agent_card = agent_to_agent_card(DocAgent)
 
@@ -70,7 +70,7 @@ def main(host, port):
         )
         app = Starlette(routes=routes)
 
-        uvicorn.run(app, host=host, port=int(port))
+        uvicorn.run(app=app, host=host, port=int(port))
 
     except Exception as e:
         logger.error(f"An error occurred during server startup: {e}")

@@ -1,7 +1,7 @@
 import os
 import json
 import shutil
-from typing import Annotated
+from typing import Annotated, Literal
 
 from langchain_core.tools import tool, InjectedToolCallId
 from langchain_core.messages import ToolMessage
@@ -10,20 +10,17 @@ from langchain_core.runnables import RunnableConfig
 from langgraph.prebuilt import InjectedState
 from langgraph.types import Command
 
-from doc_agent.engines.pdf.pymupdf import (
-    extract_blocks,
-    merge_blocks,
-    filter_blocks,
-    crop_blocks,
-)
-from doc_agent.utils import json_dump, json_load
+from doc_agent.engines.pdf.pymupdf import parse_block_from_pdf, crop_block_from_pdf
+from doc_agent.engines.vlm.google import group_block_by_vlm, correct_block_by_vlm
+from doc_agent.utils import json_load
 
 
 @tool
-def upload_files(
+def upload_file_tool(
     config: RunnableConfig,
+    state: Annotated[dict, InjectedState],
     tool_call_id: Annotated[str, InjectedToolCallId],
-    input_pdf_path: str,
+    upload_pdf_path: str,
 ):
     """Use this tool when uploading and managing files for specific contexts.
     Args:
@@ -31,16 +28,17 @@ def upload_files(
     Returns:
         None
     """
-    filename = os.path.basename(input_pdf_path)
+    filename = os.path.basename(upload_pdf_path)
     upload_file_dir = config["configurable"]["upload_file_dir"]
     os.makedirs(upload_file_dir, exist_ok=True)
 
-    upload_pdf_path = os.path.join(upload_file_dir, filename)
-    shutil.copy(input_pdf_path, upload_pdf_path)
+    input_pdf_path = os.path.join(upload_file_dir, filename)
+    shutil.copy(upload_pdf_path, input_pdf_path)
 
     return Command(
         update={
-            "upload_pdf_path": upload_pdf_path,
+            "upload_file_dir": upload_file_dir,
+            "input_pdf_path": input_pdf_path,
             "messages": [
                 ToolMessage(
                     content=f"Successfully uploaded {filename}.",
@@ -52,57 +50,7 @@ def upload_files(
 
 
 @tool
-def convert_pdf_to_json(
-    config: RunnableConfig,
-    state: Annotated[dict, InjectedState],
-    tool_call_id: Annotated[str, InjectedToolCallId],
-    page_indices: list[int] | None = None,
-    merge_threshold: float = 10.0,
-    eps_threshold: float = 5.0,
-) -> None:
-    """Use this tool for converting pdf to json.
-    Args:
-        page_indices: (Optional) Specifies the list of page indices to be parsed. if set to None (default), all pages will be parsed.
-        merge_threshold: (Optional)
-        eps_threshold: (Optional)
-    Returns:
-        None
-    """
-
-    upload_pdf_path = state["upload_pdf_path"]
-    parsed_json_path = upload_pdf_path.replace(".pdf", ".raw.json")
-    cropped_page_json_path = upload_pdf_path.replace(".pdf", ".crop.pge.json")
-    cropped_block_json_path = upload_pdf_path.replace(".pdf", ".crop.blk.json")
-
-    blocks = extract_blocks(upload_pdf_path, page_indices)
-    blocks = merge_blocks(blocks, threshold=merge_threshold)
-    blocks = filter_blocks(blocks, eps=eps_threshold)
-    json_dump(parsed_json_path, blocks)
-    update = {
-        "parsed_json_path": parsed_json_path,
-        "messages": [
-            ToolMessage(
-                content='Successfully converted pdf file. check json path key "parsed_json_path" by get_local_json_file() tool',
-                tool_call_id=tool_call_id,
-            )
-        ],
-    }
-
-    if page_indices:
-        crop_page = crop_blocks(upload_pdf_path, blocks, mode="page")
-        json_dump(cropped_page_json_path, crop_page)
-        update["cropped_page_json_path"] = cropped_page_json_path
-
-        crop_block = crop_blocks(upload_pdf_path, blocks, mode="block")
-        json_dump(cropped_block_json_path, crop_block)
-        update["cropped_block_json_path"] = cropped_block_json_path
-
-    return Command(update=update)
-
-
-@tool
-def get_local_json_file(
-    config: RunnableConfig,
+def view_json_tool(
     state: Annotated[dict, InjectedState],
     json_path_key: str,
     page_index: int = 0,
@@ -124,8 +72,161 @@ def get_local_json_file(
 
         data = json_load(jsonpath)
         data = [d for d in data if d["page_index"] == page_index]
+        for d in data:
+            d.pop("image_url")
 
         return json.dumps(data, ensure_ascii=False, indent=2)
 
     except Exception as e:
         return f"Can not get json file: {e}"
+
+
+@tool
+def parse_block_from_pdf_tool(
+    state: Annotated[dict, InjectedState],
+    tool_call_id: Annotated[str, InjectedToolCallId],
+    page_indices: list[int] | None = None,
+    merge_threshold: float = 10.0,
+    filter_tolerance: float = 2.0,
+    image_min_area: float = 2.0,
+) -> Command:
+    """Convert a PDF into parsed and cropped JSON files.
+
+    Extracts blocks from the PDF, merges nearby blocks, and filters small blocks that
+    are sufficiently contained within larger blocks
+
+    Args:
+        page_indices: Specific zero-based page indices to parse. This is a list of
+            individual page indices, not a page range. If None, all pages are parsed.
+        merge_threshold: Maximum distance between blocks for them to be merged.
+        filter_tolerance: Coordinate-overlap tolerance used when filtering blocks.
+            A smaller block contained within a larger block is filtered when their
+            overlap satisfies this tolerance.
+        image_min_area: Mininum area that filter image box
+
+    Returns:
+        Command. Updates the state with:
+            parsed_json_path: Path to the JSON file containing the parsed blocks.
+    """
+
+    parsed_json_path = parse_block_from_pdf(
+        input_pdf_path=state["input_pdf_path"],
+        page_indices=page_indices,
+        merge_threshold=merge_threshold,
+        filter_tolerance=filter_tolerance,
+        image_min_area=image_min_area,
+    )
+
+    return Command(
+        update={
+            "parsed_json_path": parsed_json_path,
+            "messages": [
+                ToolMessage(
+                    content='Successfully converted pdf file. check json path key "parsed_json_path" by view_json_tool',
+                    tool_call_id=tool_call_id,
+                )
+            ],
+        }
+    )
+
+
+@tool
+def crop_block_from_pdf_tool(
+    state: Annotated[dict, InjectedState],
+    tool_call_id: Annotated[str, InjectedToolCallId],
+    mode: Literal["P", "PO", "B", "PB", "POB"],
+) -> Command:
+    """Crop a Page, Page with overlay or Block from PDF with JSON.
+
+    Args:
+        mode: Specific crop mode
+            if "P" in mode, such as "P", "PB" then crop blocks contains "PAGE" cropping
+            if "PO" in mode, such as "PO", "POB" then crop blocks contains "PAGE" cropping with block bbox overlay
+            if "B" in mode, such as "B", "PB" then crop blocks contains "BLOCK" cropping
+
+    Returns:
+        Command. Updates the state with:
+            cropped_json_path: Path to the JSON file containing the cropped blocks.
+    """
+
+    cropped_json_path = crop_block_from_pdf(
+        input_pdf_path=state["input_pdf_path"],
+        parsed_json_path=state.get("grouped_json_path") or state["parsed_json_path"],
+        mode=mode,
+    )
+
+    return Command(
+        update={
+            "cropped_json_path": cropped_json_path,
+            "messages": [
+                ToolMessage(
+                    content='Successfully cropped pdf file. check json path key "cropped_json_path" by view_json_tool',
+                    tool_call_id=tool_call_id,
+                )
+            ],
+        }
+    )
+
+
+@tool
+def group_block_by_vlm_tool(
+    state: Annotated[dict, InjectedState],
+    tool_call_id: Annotated[str, InjectedToolCallId],
+) -> Command:
+    """Group a JSON block by VLM processing.
+
+    Args:
+
+    Returns:
+        Command. Updates the state with:
+            grouped_json_path: Path to the JSON file containing the grouped blocks.
+    """
+
+    grouped_json_path = group_block_by_vlm(
+        parsed_json_path=state["parsed_json_path"],
+        cropped_json_path=state["cropped_json_path"],
+    )
+
+    return Command(
+        update={
+            "grouped_json_path": grouped_json_path,
+            "messages": [
+                ToolMessage(
+                    content='Successfully grouped JSON blocks. check json path key "grouped_json_path" by view_json_tool',
+                    tool_call_id=tool_call_id,
+                )
+            ],
+        }
+    )
+
+
+@tool
+def correct_block_by_vlm_tool(
+    state: Annotated[dict, InjectedState],
+    tool_call_id: Annotated[str, InjectedToolCallId],
+) -> Command:
+    """Group a JSON block by VLM processing.
+
+    Args:
+
+    Returns:
+        Command. Updates the state with:
+            corrected_json_path: Path to the JSON file containing the corrected blocks.
+    """
+
+    corrected_json_path = correct_block_by_vlm(
+        parsed_json_path=state["grouped_json_path"] or state["parsed_json_path"],
+        cropped_json_path=state["cropped_json_path"],
+    )
+
+    return Command(
+        update={
+            "corrected_json_path": corrected_json_path,
+            "messages": [
+                ToolMessage(
+                    content='Successfully corrected JSON blocks. check json path key "grouped_json_path" by view_json_tool',
+                    tool_call_id=tool_call_id,
+                )
+            ],
+        }
+    )
