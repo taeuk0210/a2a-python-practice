@@ -28,7 +28,8 @@ from dotenv import load_dotenv
 load_dotenv()
 
 DOC_AGENT_CACHE = os.environ["DOC_AGENT_CACHE"]
-shutil.rmtree(DOC_AGENT_CACHE)
+if os.path.exists(DOC_AGENT_CACHE):
+    shutil.rmtree(DOC_AGENT_CACHE)
 os.makedirs(DOC_AGENT_CACHE, exist_ok=True)
 
 
