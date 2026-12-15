@@ -3,6 +3,8 @@ import inspect
 from abc import ABC
 from typing import Any, ClassVar
 
+from a2a.types import AgentCard
+
 
 class BaseAgent(ABC):
     NAME: ClassVar[str]
@@ -39,3 +41,16 @@ class BaseAgent(ABC):
                 f"Class '{cls.__name__}' must define required static fields: "
                 f"{', '.join(missing)}"
             )
+
+    @property
+    def agent_card(self):
+        return AgentCard(
+            name=self.NAME,
+            version=self.VERSION,
+            description=self.DESCRIPTION,
+            supported_interfaces=self.SUPPORTED_INTERFACES,
+            default_input_modes=self.SUPPORTED_CONTENT_TYPES,
+            default_output_modes=self.SUPPORTED_CONTENT_TYPES,
+            capabilities=self.CAPABILITIES,
+            skills=self.SKILLS,
+        )

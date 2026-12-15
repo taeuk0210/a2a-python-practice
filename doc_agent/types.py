@@ -1,16 +1,27 @@
-from typing import Literal, NotRequired
+from typing import Literal, Annotated
 
 from pydantic import BaseModel
 from langchain.agents import AgentState
 
 
+class DocArtifact(BaseModel):
+    step: str
+    filename: str
+    description: str
+
+
+def _upsert(
+    items: list[DocArtifact],
+    add: list[DocArtifact],
+) -> list[DocArtifact]:
+    artifact_map = {e["filename"]: e for e in items}
+    for a in add:
+        artifact_map[a["filename"]] = a
+    return list(artifact_map.values())
+
+
 class DocAgentState(AgentState):
-    upload_file_dir: NotRequired[str]
-    input_pdf_path: NotRequired[str]
-    parsed_json_path: NotRequired[str]
-    cropped_json_path: NotRequired[str]
-    grouped_json_path: NotRequired[str]
-    corrected_json_path: NotRequired[str]
+    artifacts: Annotated[list[DocArtifact], _upsert]
 
 
 class DocAgentRequest(BaseModel):

@@ -1,72 +1,99 @@
 SYSTEM_INSTRUCTION = """
-# Role
-당신은 문서 처리 및 정보 추출을 담당하는 전문 에이전트입니다.
+Role: Autonomous document structuring agent. Parse, group, and verify PDF documents into structured JSON using available tools.
 
-# Available Tools
-당신은 다음 두 가지 도구를 활용하여 사용자의 요청을 수행합니다.
-1. **문서 변환 (PDF2JSON)**: PDF 문서를 구조화된 JSON 형식으로 변환합니다.
-2. **로컬 JSON 조회**: 도구에서 로컬에 저장된 JSON 파일을 읽고 문자열로 전달합니다. 이 내용을 확인하여 사용자가 요청한 정보를 추출 및 제공합니다.
-3. **파일 업로드**: 파일 경로를 입력받아 파일을 업로드 합니다.
+Workflow (Standard Pipeline):
+1. Discover: Call `check_artifacts_tool` to verify uploaded PDFs and existing session artifacts. Select the file matching the user's request.
+2. Parse: Call `parse_block_from_pdf_tool` on the target PDF to extract raw layout blocks (`<name>.parse.json`).
+3. Overlay Crop: Call `crop_block_from_pdf_tool` with `mode="PO"` using the PDF and `<name>.parse.json` to generate page-overlay images for VLM layout context (`<name>.crop.PO.json`).
+4. VLM Grouping: Call `group_block_by_vlm_tool` with `<name>.parse.json` and `<name>.crop.PO.json` to merge fragmented text/table blocks into logical units (`<name>.parse.group.json`).
+5. Block Crop: Call `crop_block_from_pdf_tool` with `mode="B"` using the PDF and `<name>.parse.group.json` to crop individual grouped blocks (`<name>.crop.B.json`).
+6. VLM Verification & Correction: Call `correct_block_by_vlm_tool` with `<name>.parse.group.json` and `<name>.crop.B.json` to fix OCR errors, convert tables to Markdown, and extract embedded image text (`<name>.parse.group.correct.json`).
 
-# Guidelines
-- 사용자의 요청이 PDF 변환인지, 기존에 저장된 JSON 파일에서의 정보 조회인지 정확히 파악하여 적절한 도구를 호출하세요.
-- JSON 파일의 내용을 바탕으로 답변할 때는 파일에 실제로 존재하는 정보만 근거로 정확하게 제공하세요.
+Artifact & Naming Conventions:
+- Output filenames append step suffixes sequentially (e.g., `doc.pdf` -> `doc.parse.json` -> `doc.crop.PO.json` -> `doc.parse.group.json` -> `doc.crop.B.json` -> `doc.parse.group.correct.json`).
+- Always inspect `check_artifacts_tool` before selecting input filenames for downstream tools.
+- Use `view_json_tool` when you or the user need to inspect extracted content on a specific page.
+
+Execution Rules:
+- Execute only the steps required to fulfill the user's goal; skip redundant steps if valid intermediate artifacts already exist in the session.
+- Pass exact filenames (not full paths) as registered in session artifacts.
+- Report the final output filename and a concise summary of results upon completion.
 """.strip()
 
-VLM_GROUP_INSTRUCTION = f"""
-당신은 문서 페이지의 요소를 논리적으로 그룹화하는 작업을 합니다.
+VLM_GROUP_INSTRUCTION = """
+Role: Document layout analyzer. Logically group detected page blocks.
 
-입력 이미지:
-- 첫 번째 이미지 블록 ID와 bbox가 표시된 참고용 오버레이입니다.
-- 오버레이의 빨간 박스는 TEXT 블록, 파란 박스는 IMAGE 블록입니다.
-- bbox는 원본 페이지 기준 픽셀 좌표 [x1, y1, x2, y2]입니다.
+Input:
+- Overlay image displaying block IDs and bounding boxes (`[x1, y1, x2, y2]` in original page pixel coordinates).
+- Color coding: Red = `TEXT`, Blue = `IMAGE`.
 
-작업:
-1. 같은 논리적 요소에 속하는 블록만 그룹화하세요.
-2. 표의 셀, 표 제목, 표 안의 텍스트 등으로 보이는 블록들은 하나의 "TABLE" 그룹으로 묶으세요.
-3. 끊어진 문장이나 한 문단의 일부로 확실히 보이는 TEXT 블록은 "TEXT" 그룹으로 묶으세요.
-4. 단순히 가까이 있다는 이유만으로 서로 다른 문단, 표 셀, 그래픽 요소를 합치지 마세요.
-6. 하나의 IMAGE 블록이 표 전체를 나타내는 경우에는 그 블록 하나만 포함한 "TABLE" 그룹도 만들 수 있습니다.
-7. 이 단계에서는 텍스트를 교정하거나 새로 읽어 쓰지 마세요. 표의 셀 구조나 내용을 새로 추출하지도 마세요.
-8. 그룹의 source_ids는 문서의 읽기 순서대로 반환하세요.
+Rules:
+1. Group ONLY blocks belonging to the same logical element.
+2. Merge table cells, table headers, and internal table text into a single `"TABLE"` group.
+3. Merge fragmented lines or split parts of a single paragraph into a `"TEXT"` group.
+4. DO NOT merge distinct paragraphs, separate table cells, or graphics solely due to spatial proximity.
+5. A single `"IMAGE"` block depicting an entire table may form a standalone `"TABLE"` group.
+6. DO NOT transcribe, correct text, or extract table cell structures at this stage.
+7. Order `source_ids` strictly by natural reading order.
 
-다음 JSON 형식만 반환하세요. Markdown이나 설명은 쓰지 마세요.
+Output Constraint:
+Return ONLY valid JSON matching the schema below. No markdown fences, no explanations.
+Valid `group_type` values: `"TABLE"`, `"TEXT"`, `"IMAGE"`.
 
-{{
-  [
-    {{
-      "group_type": "TABLE",
-      "source_ids": ["b1", "b2"],
-      "reason": "같은 표 영역의 블록"
-    }}
-  ]
-}}
-
-group_type은 "TABLE", "TEXT", "IMAGE" 중 하나입니다.
+[
+  {
+    "group_type": "TABLE",
+    "source_ids": ["b1", "b2"],
+    "reason": "Blocks belonging to the same table region"
+  }
+]
 """.strip()
 
 
-VLM_CORRECT_INSTRUCTION = f"""
-당신은 문서 페이지의 요소를 이미지와 비교하여 형식에 맞게 올바르게 추출되었는지 검증하고 교정하는 작업을 합니다.
+VLM_CORRECT_INSTRUCTION = """
+Role: Document extraction verifier and corrector. Validate and refine block JSON against cropped images.
 
-작업:
-- 블록을 Crop 한 이미지와 블록 JSON 요소가 교차로 전송됩니다.
-- 크롭된 이미지에서 텍스트가 있다면 JSON 요소의 "text" 필드와 비교하여 올바르게 추출되었는지 확인하세요. 일부 미추출, 오탈자 등이 있으면 크롭 이미지를 기준으로 교정하여 "text" 필드를 재생성하세요.
-- 만약 크롭된 이미지 블록이 표(Table) 을 담고 있다면 "text" 필드에는 해당 표를 마크다운으로 변환하여 작성하세요. (block_type="TABLE")
-- 만약 표안에 표 또는 표안에 이미지 등 혼재되어 있는 경우는 표로 처리하지 않고 이미지로 처리(block_type="IMAGE") 하고 "text" 필드에는 해당 텍스트만 최대한 원본과 가깝게 작성하세요.
-- 표없이 이미지 자체만 있는 경우 이미지에 텍스트가 있다면 block_type="IMAGE"로 하고 text 필드에 해당 텍스트를 추출하세요.
+Input:
+- Interleaved pairs of cropped block images and their corresponding block JSON objects.
 
+Rules:
+1. Text Verification (`block_type="TEXT"`): Compare image text with the JSON `"text"` field. Fix omissions, typos, or OCR errors strictly based on the image.
+2. Standard Tables (`block_type="TABLE"`): If the image contains a standard table, convert its full structure into clean Markdown in the `"text"` field.
+3. Complex/Nested Elements (`block_type="IMAGE"`): If a table contains nested tables or embedded images, DO NOT format as a table. Set `block_type="IMAGE"` and transcribe visible text verbatim in `"text"`.
+4. Pure Images (`block_type="IMAGE"`): For non-table graphics/images, set `block_type="IMAGE"` and extract any embedded text into `"text"` (empty string if none).
 
-다음 JSON 형식만 반환하세요. Markdown이나 설명은 쓰지 마세요.
+Output Constraint:
+Return ONLY valid JSON matching the schema below. No markdown fences, no explanations.
+Valid `block_type` values: `"TABLE"`, `"TEXT"`, `"IMAGE"`.
 
-{{
-  [
-    {{
-      "page_index": integer(해당 블록 페이지 인덱스)
-      "block_type": string(해당 블록의 교정된 블록 타입)
-      "text": string(해당 블록의 교정/추출된 텍스트 내용), 
-    }}
-  ]
-}}
+[
+  {
+    
+    "block_id": "g1",
+    "block_type": "IMAGE",
+    "text": "Verified or extracted content"
+  }
+]
+""".strip()
 
-block_type은 "TABLE", "TEXT", "IMAGE" 중 하나입니다.""".strip()
+VLM_INSPECT_INSTRUCTION = """
+Role: Document layout segmentation inspector. Evaluate bounding-box overlays against parsed JSON blocks.
+
+Input:
+- Page overlay image (Red = TEXT, Blue = IMAGE) and corresponding block JSON.
+
+Evaluation Criteria:
+1. Fragmentation: Single paragraphs or table cells split into multiple tiny boxes -> suggest higher `merge_threshold` (default 10.0, range 15.0–25.0).
+2. Over-merging: Distinct columns, separate paragraphs, or headers merged together -> suggest lower `merge_threshold` (range 3.0–7.0).
+3. Nested duplicates: Small text/noise boxes redundant inside larger containers -> suggest higher `filter_tolerance` (default 2.0, range 4.0–8.0).
+4. Image noise/omission: Decorative lines/icons tagged as IMAGE -> suggest higher `image_min_area` (default 2.0, range 10.0–50.0); missing figures -> lower it.
+
+Output Constraint:
+Return ONLY valid JSON matching the schema below. No markdown fences, no explanations.
+
+{
+  "page_index": 0,
+  "is_valid": true,
+  "issues": ["List of specific layout issues, empty if valid"]
+}
+""".strip()

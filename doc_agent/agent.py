@@ -12,7 +12,8 @@ from langgraph.errors import GraphRecursionError
 
 from base.agent import BaseAgent
 from doc_agent.tools import (
-    view_json_tool,
+    check_artifacts_tool,
+    check_json_tool,
     upload_file_tool,
     group_block_by_vlm_tool,
     crop_block_from_pdf_tool,
@@ -89,7 +90,8 @@ class DocAgent(BaseAgent):
         self.model = ChatGoogleGenerativeAI(model="gemini-3.8-flash")
         self.tools = [
             upload_file_tool,
-            view_json_tool,
+            check_artifacts_tool,
+            check_json_tool,
             parse_block_from_pdf_tool,
             crop_block_from_pdf_tool,
             group_block_by_vlm_tool,
