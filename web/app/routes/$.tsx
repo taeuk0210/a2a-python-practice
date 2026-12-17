@@ -1,21 +1,18 @@
-import { Link } from "react-router";
-
-export default function CatchAllNotFound() {
+export default function NotFoundRoute() {
   return (
-    <main className="flex h-screen flex-col items-center justify-center gap-3 p-6 text-center">
-      <p className="font-mono text-sm font-semibold text-slate-500">404</p>
+    <main className="flex h-screen flex-col items-center justify-center gap-3 bg-slate-50 p-6 text-center">
       <h1 className="text-xl font-semibold text-slate-900">
-        존재하지 않는 경로입니다
+        페이지를 찾을 수 없습니다 (404)
       </h1>
       <p className="text-sm text-slate-600">
-        요청하신 페이지를 찾을 수 없습니다.
+        요청하신 주소가 존재하지 않거나 이동되었습니다.
       </p>
-      <Link
-        to="/"
+      <a
+        href="/"
         className="mt-2 rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
       >
-        메인 워크스페이스로 이동
-      </Link>
+        워크스페이스로 돌아가기
+      </a>
     </main>
   );
 }

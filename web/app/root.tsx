@@ -15,7 +15,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <title>Doc Agent Workspace</title>
+        <title>Doc Parsing Agent</title>
         <Meta />
         <Links />
       </head>
@@ -37,7 +37,10 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
   let detail = "잠시 후 다시 시도해 주세요.";
 
   if (isRouteErrorResponse(error)) {
-    title = error.status === 404 ? "페이지를 찾을 수 없습니다 (404)" : `오류 (${error.status})`;
+    title =
+      error.status === 404
+        ? "페이지를 찾을 수 없습니다 (404)"
+        : `오류 (${error.status})`;
     detail = error.statusText || detail;
   } else if (error instanceof Error) {
     detail = error.message;

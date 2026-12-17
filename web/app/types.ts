@@ -1,117 +1,179 @@
-// ============================================================================
-// 1. Document & Block Schemas (Backend Pydantic & JSON Artifacts)
-// ============================================================================
+// ============================================================
+// 1. UI & Context
+// ============================================================
 
-export type BlockType = "TEXT" | "IMAGE" | "TABLE";
+export type RightPanelTab = "chat" | "overlay";
 
-/** [x1, y1, x2, y2] in original page pixel coordinates */
-export type BoundingBox = [number, number, number, number];
-
-/** Step 1: Raw parsed block (<name>.parse.json) */
-export interface ParsedBlock {
-  block_id: string;
-  page_index: number;
-  block_type: BlockType;
-  bbox: BoundingBox;
-  text: string | null;
+export interface ContextItem {
+  context_id: string;
+  filename: string;
+  pdf_url: string;
+  createdAt: string;
 }
 
-/** Step 2 & 4: Cropped page/block image metadata (<name>.crop.PO.json | <name>.crop.B.json) */
-export interface CroppedBlock {
-  page_index: number;
-  block_id?: string; // Present in mode="B", omitted in page-level mode="PO"
-  image_url: string;
+export interface FileUploadResponse {
+  context_id: string;
+  filename: string;
+  pdf_url: string;
 }
 
-/** Step 3: Logically grouped block (<name>.parse.group.json) */
-export interface GroupedBlock extends ParsedBlock {
-  reason: string;
-}
+// ============================================================
+// 2. Flexible Overlay Blocks & Artifacts
+// ============================================================
 
-/** Step 5: VLM verified & corrected block (<name>.parse.group.correct.json) */
-export interface CorrectedBlock extends GroupedBlock {
-  old_text: string | null;
-  text: string | null;
-}
-
-/** VLM layout inspection output (<name>.parse.inspect.json) */
-export interface InspectResult {
-  page_index: number;
-  is_valid: boolean;
-  issues: string[];
-}
-
-export interface ParseThresholds {
-  merge_threshold: number;
-  filter_tolerance: number;
-  image_min_area: number;
-}
-
-// ============================================================================
-// 2. Session Artifacts
-// ============================================================================
-
-export type ArtifactStep =
-  | "upload"
-  | "sample"
-  | "parse"
-  | "crop"
-  | "inspect"
-  | "group"
-  | "correct"
-  | string;
+/** [x1, y1, x2, y2] */
+export type BBox = [number, number, number, number];
 
 export interface ArtifactItem {
-  step: ArtifactStep;
+  /** 단계명 또는 사용자 지정 구분값 (예: "parse", "group", "custom") */
+  step: string;
   filename: string;
-  description: string;
+  description?: string;
 }
 
-// ============================================================================
-// 3. Agent Tools, Chat Messages & SSE Streaming
-// ============================================================================
+export interface ArtifactListResponse {
+  artifacts: ArtifactItem[];
+}
 
-export type ToolStepName =
-  | "sample_pdf_page_tool"
-  | "parse_block_from_pdf_tool"
-  | "crop_block_from_pdf_tool"
-  | "inspect_block_by_vlm_tool"
-  | "group_block_by_vlm_tool"
-  | "correct_block_by_vlm_tool"
-  | "check_artifacts_tool"
-  | "view_json_tool"
-  | string;
+/**
+ * 스키마를 강제하지 않는 유연한 오버레이 블록 타입.
+ * 오버레이 위치 계산에 필요한 page_index, bbox만 최소한으로 정의하고
+ * 나머지 속성은 자유롭게 허용한다.
+ */
+export interface OverlayBlock {
+  page_index?: number;
+  bbox?: BBox;
+  /** 블록 식별용 (없으면 배열 인덱스나 생성된 키로 폴백) */
+  id?: string;
+  block_id?: string;
+  /** 화면 표시용 기본 텍스트/라벨 (없으면 동적 탐색) */
+  label?: string;
+  text?: string;
+  content?: string;
+  [key: string]: unknown;
+}
 
-export type ToolExecutionStatus = "running" | "completed" | "error";
+/** 어떤 구조의 JSON이 와도 받을 수 있는 아티팩트 본문 타입 */
+export type ArtifactPayload = OverlayBlock[] | Record<string, unknown>;
+
+/** 추후 사용자 지정 필드 매핑이 필요할 때 사용할 설정 타입 */
+export interface OverlayFieldMapping {
+  pageField?: string;
+  bboxField?: string;
+  labelField?: string;
+  textField?: string;
+  colorByField?: string;
+}
+
+// ============================================================
+// 3. Chat & Tool Execution
+// ============================================================
+
+export type ChatRole = "user" | "assistant" | "system";
+
+export type ToolStatus = "running" | "completed" | "error";
 
 export interface ToolCallEvent {
-  toolCallId: string;
-  toolName: ToolStepName;
-  status: ToolExecutionStatus;
+  id: string;
+  name: string;
+  status: ToolStatus;
   args?: Record<string, unknown>;
-  result?: string;
+  result?: unknown;
+  errorMessage?: string;
 }
 
 export interface ChatMessage {
   id: string;
-  role: "user" | "assistant";
+  contextId: string;
+  role: ChatRole;
   content: string;
   createdAt: string;
   toolCalls?: ToolCallEvent[];
   isStreaming?: boolean;
+  isError?: boolean;
 }
 
-export interface SendMessagePayload {
-  sessionId: string;
-  message: string;
-  pdfFilename?: string;
+// ============================================================
+// 4. A2A JSON-RPC Protocol
+// ============================================================
+
+export type A2ATaskState =
+  | "TASK_STATE_SUBMITTED"
+  | "TASK_STATE_WORKING"
+  | "TASK_STATE_INPUT_REQUIRED"
+  | "TASK_STATE_COMPLETED"
+  | "TASK_STATE_CANCELED"
+  | "TASK_STATE_FAILED"
+  | "TASK_STATE_REJECTED";
+
+export interface A2APart {
+  text?: string;
 }
 
-export interface AgentStreamCallbacks {
-  onToken?: (textChunk: string) => void;
-  onToolStart?: (tool: ToolCallEvent) => void;
-  onToolEnd?: (tool: ToolCallEvent) => void;
-  onArtifactUpdated?: () => void;
+export interface A2AMessage {
+  messageId: string;
+  contextId?: string;
+  taskId?: string;
+  role: "ROLE_USER" | "ROLE_AGENT";
+  parts: A2APart[];
+}
+
+export interface A2AStreamRequest {
+  jsonrpc: "2.0";
+  id: string;
+  method: "SendStreamingMessage";
+  params: {
+    message: A2AMessage;
+  };
+}
+export interface A2ATaskEvent {
+  id: string;
+  contextId: string;
+  status: {
+    state: A2ATaskState;
+    message?: A2AMessage;
+  };
+  history?: A2AMessage[];
+}
+
+export interface A2AStatusUpdateEvent {
+  taskId: string;
+  contextId: string;
+  status: {
+    state: A2ATaskState;
+    message?: A2AMessage;
+  };
+  timestamp?: string;
+}
+
+export interface A2AArtifactUpdateEvent {
+  taskId: string;
+  contextId: string;
+  artifact: {
+    artifactId: string;
+    name?: string;
+    parts: A2APart[];
+  };
+}
+
+export type A2AStreamResult =
+  | { task: A2ATaskEvent }
+  | { statusUpdate: A2AStatusUpdateEvent }
+  | { artifactUpdate: A2AArtifactUpdateEvent };
+
+export interface A2AStreamResponse {
+  jsonrpc: "2.0";
+  id: string;
+  result?: A2AStreamResult;
+  error?: {
+    code: number;
+    message: string;
+  };
+}
+
+export interface A2AStreamCallbacks {
+  onStatusUpdate?: (event: A2AStatusUpdateEvent) => void;
+  onArtifactUpdate?: (event: A2AArtifactUpdateEvent) => void;
   onError?: (error: Error) => void;
-  onDone?: () => void;
+  onComplete?: () => void;
 }
