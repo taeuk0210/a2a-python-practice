@@ -390,32 +390,39 @@ def crop_block_from_pdf(
     - O: Page cropping with block bbox overlay
     - B: block bbox cropping"""
 
-    cropped_json_path = input_pdf_path.replace("pdf", f"crop{mode}.json")
+    cropped_json_path = parsed_json_path.replace(".json", f".crop{mode}.json")
 
     blocks = json_load(parsed_json_path)
     page_indices = _get_page_indices(blocks)
 
     cropped = []
+    crop_id = 1
     with pymupdf.open(input_pdf_path) as doc:
         for page_index in page_indices:
             page = doc[page_index]
             page_blocks = [b for b in blocks if b["page_index"] == page_index]
+            page_bbox = [page.rect.x0, page.rect.y0, page.rect.x1, page.rect.y1]
 
             if "P" in mode:
                 if "O" in mode:
                     cropped.append(
                         {
-                            "crop_type": "OVERLAY",
+                            "block_id": f"po{crop_id}",
+                            "block_type": "OVERLAY",
                             "page_index": page_index,
+                            "bbox": page_bbox,
                             "image_url": _crop_with_overlay(page, page_blocks),
                         }
                     )
+                    crop_id += 1
 
                 else:
                     cropped.append(
                         {
-                            "crop_type": "PAGE",
+                            "block_id": f"p{crop_id}",
+                            "block_type": "PAGE",
                             "page_index": page_index,
+                            "bbox": page_bbox,
                             "image_url": _crop(page, page.rect),
                         }
                     )
@@ -424,9 +431,10 @@ def crop_block_from_pdf(
                 for b in page_blocks:
                     cropped.append(
                         {
-                            "crop_type": "BLOCK",
                             "block_id": b["block_id"],
+                            "block_type": b["block_type"],
                             "page_index": page_index,
+                            "bbox": b["bbox"],
                             "image_url": _crop(page, b["bbox"]),
                         }
                     )

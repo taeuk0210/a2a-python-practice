@@ -81,6 +81,7 @@ async def list_artifacts(
     config = {"configurable": {"thread_id": context_id}}
     state = await agent.graph.aget_state(config)
     artifacts = state.values.get("artifacts", [])
+    artifacts = [a for a in artifacts if a["filename"].endswith(".json")]
     return JSONResponse({"artifacts": artifacts})
 
 
