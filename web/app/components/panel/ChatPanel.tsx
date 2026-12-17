@@ -8,6 +8,7 @@ interface ChatPanelProps {
   isStreaming: boolean;
   onSendMessage: (text: string) => void;
   onStopStream: () => void;
+  onRefreshArtifacts: () => void;
 }
 
 export function ChatPanel({
@@ -16,6 +17,7 @@ export function ChatPanel({
   isStreaming,
   onSendMessage,
   onStopStream,
+  onRefreshArtifacts,
 }: ChatPanelProps) {
   const [input, setInput] = useState("");
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -37,14 +39,14 @@ export function ChatPanel({
       <div className="flex-1 space-y-3 overflow-y-auto p-3">
         {!hasActiveContext ? (
           <div className="flex h-full items-center justify-center px-4 text-center text-xs text-slate-400">
-            중앙 영역에서 PDF를 먼저 업로드해 주세요.
+            Please upload a file in the center area first.
           </div>
         ) : messages.length === 0 ? (
           <div className="flex h-full items-center justify-center px-4 text-center text-xs text-slate-400">
-            문서 파싱이나 레이아웃 검사를 요청해 보세요.
+            Ask to parse a document or inspect its layout.
           </div>
         ) : (
-          messages.map((msg) => <MessageBubble key={msg.id} message={msg} />)
+          messages.map((msg) => <MessageBubble key={msg.id} message={msg} onRefreshArtifacts={onRefreshArtifacts}/>)
         )}
         <div ref={bottomRef} />
       </div>
@@ -60,8 +62,8 @@ export function ChatPanel({
           disabled={!hasActiveContext || isStreaming}
           placeholder={
             hasActiveContext
-              ? "메시지를 입력하세요..."
-              : "PDF 업로드 후 입력 가능"
+              ? "Ask the agent..."
+              : "Available after uploading a file"
           }
           className="min-w-0 flex-1 rounded-md border border-slate-300 px-3 py-1.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none disabled:bg-slate-50"
         />
@@ -72,7 +74,7 @@ export function ChatPanel({
             onClick={onStopStream}
             className="shrink-0 rounded-md bg-rose-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-rose-700"
           >
-            중단
+            Stop
           </button>
         ) : (
           <button
@@ -80,7 +82,7 @@ export function ChatPanel({
             disabled={!hasActiveContext || !input.trim()}
             className="shrink-0 rounded-md bg-slate-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-40"
           >
-            전송
+            Send
           </button>
         )}
       </form>

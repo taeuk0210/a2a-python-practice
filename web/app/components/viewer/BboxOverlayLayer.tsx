@@ -33,7 +33,6 @@ export function BboxOverlayLayer({
     .filter(({ block }) => {
       if (!Array.isArray(block.bbox) || block.bbox.length !== 4) return false;
       if (typeof block.page_index === "number") {
-        // 1-based page_index 기준 필터링
         return block.page_index + 1 === currentPage;
       }
       return true;

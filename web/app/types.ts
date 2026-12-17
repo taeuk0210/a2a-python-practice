@@ -43,6 +43,7 @@ export interface ArtifactListResponse {
 export interface OverlayBlock {
   page_index?: number;
   bbox?: BBox;
+  block_type?: string;
   /** 블록 식별용 (없으면 배열 인덱스나 생성된 키로 폴백) */
   id?: string;
   block_id?: string;

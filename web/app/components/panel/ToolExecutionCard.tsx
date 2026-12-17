@@ -1,7 +1,8 @@
 import type { ToolCallEvent } from "../../types";
-
+import { useEffect, useRef } from "react";
 interface ToolExecutionCardProps {
   toolCall: ToolCallEvent;
+  onRefreshArtifacts: () => void;
 }
 
 const STATUS_STYLE: Record<
@@ -9,22 +10,30 @@ const STATUS_STYLE: Record<
   { label: string; className: string }
 > = {
   running: {
-    label: "실행 중",
+    label: "RUNNING",
     className: "border-amber-200 bg-amber-50 text-amber-700",
   },
   completed: {
-    label: "완료",
+    label: "SUCCESS",
     className: "border-emerald-200 bg-emerald-50 text-emerald-700",
   },
   error: {
-    label: "오류",
+    label: "FAILED",
     className: "border-rose-200 bg-rose-50 text-rose-700",
   },
 };
 
-export function ToolExecutionCard({ toolCall }: ToolExecutionCardProps) {
+export function ToolExecutionCard({ toolCall, onRefreshArtifacts }: ToolExecutionCardProps) {
   const statusInfo = STATUS_STYLE[toolCall.status];
+  const hasRefreshedRef = useRef(false);
 
+  useEffect(() => {
+    if (statusInfo.label === "SUCCESS" && !hasRefreshedRef.current) {
+      hasRefreshedRef.current = true;
+      onRefreshArtifacts();
+    }
+  }, [statusInfo.label, onRefreshArtifacts]);
+  
   return (
     <div className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs">
       <div className="flex items-center justify-between gap-2">

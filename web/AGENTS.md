@@ -1,5 +1,8 @@
 # Web UI Development Guides
 
+## Todo
+- ToolExecution 고도화
+
 ## Core Principles
 - **Mode:** React Router v7 SPA mode (`ssr: false`).
 - **Types:** 모든 도메인/API/SSE 타입은 `app/types.ts` 단일 파일에서 관리한다.
@@ -128,7 +131,7 @@ web/
 │   │   ├── panel/
 │   │   │   ├── ChatPanel.tsx            # 채팅 메시지 목록, 하단 입력 폼, 전송/중단 버튼
 │   │   │   ├── MessageBubble.tsx        # 유저/에이전트 메시지 말풍선 및 마크다운 렌더링
-│   │   │   ├── OverlayPanel.tsx         # 아티팩트 단계별 선택 드롭다운, 오버레이 ON/OFF, 현재 페이지 블록 목록
+│   │   │   ├── ArtifactPanel.tsx         # 아티팩트 단계별 선택 드롭다운, 오버레이 ON/OFF, 현재 페이지 블록 목록
 │   │   │   ├── PanelContainer.tsx       # 우측 탭 전환 컨테이너 ([채팅] | [오버레이(JSON)])
 │   │   │   └── ToolExecutionCard.tsx    # A2A status-update 기반 툴 실행 상태 카드 (running/completed/error)
 │   │   └── viewer/

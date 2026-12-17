@@ -5,9 +5,10 @@ import type {
   RightPanelTab,
 } from "../../types";
 import { ChatPanel } from "./ChatPanel";
-import { OverlayPanel } from "./OverlayPanel";
+import { ArtifactPanel } from "./ArtifactPanel";
 
 interface PanelContainerProps {
+  isOpen: boolean;
   activeTab: RightPanelTab;
   onChangeTab: (tab: RightPanelTab) => void;
   hasActiveContext: boolean;
@@ -33,6 +34,7 @@ interface PanelContainerProps {
 }
 
 export function PanelContainer({
+  isOpen,
   activeTab,
   onChangeTab,
   hasActiveContext,
@@ -54,8 +56,10 @@ export function PanelContainer({
   onToggleOverlay,
   onSelectBlock,
 }: PanelContainerProps) {
+  if (!isOpen) return null;
+
   return (
-    <aside className="flex h-full w-96 shrink-0 flex-col border-l border-slate-200 bg-slate-50">
+    <aside className="flex h-full w-138 shrink-0 flex-col border-l border-slate-200 bg-slate-50">
       {/* 탭 헤더 */}
       <div className="flex h-10 shrink-0 border-b border-slate-200 bg-white">
         <button
@@ -67,7 +71,7 @@ export function PanelContainer({
               : "border-transparent text-slate-500 hover:text-slate-800"
           }`}
         >
-          채팅
+          Messages
         </button>
         <button
           type="button"
@@ -78,7 +82,7 @@ export function PanelContainer({
               : "border-transparent text-slate-500 hover:text-slate-800"
           }`}
         >
-          오버레이 ({artifacts.length})
+          Artifacts ({artifacts.length})
         </button>
       </div>
 
@@ -91,9 +95,10 @@ export function PanelContainer({
             isStreaming={isStreaming}
             onSendMessage={onSendMessage}
             onStopStream={onStopStream}
+            onRefreshArtifacts={onRefreshArtifacts}
           />
         ) : (
-          <OverlayPanel
+          <ArtifactPanel
             hasActiveContext={hasActiveContext}
             artifacts={artifacts}
             selectedArtifact={selectedArtifact}

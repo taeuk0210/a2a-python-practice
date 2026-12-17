@@ -1,6 +1,7 @@
 import type { ArtifactItem, OverlayBlock } from "../../types";
+import { ArtifactBlockCard } from "./ArtifactBlockCard";
 
-interface OverlayPanelProps {
+interface ArtifactPanelProps {
   hasActiveContext: boolean;
   artifacts: ArtifactItem[];
   selectedArtifact: ArtifactItem | null;
@@ -21,19 +22,7 @@ function getBlockId(block: OverlayBlock, index: number): string {
   return String(block.id ?? block.block_id ?? `block-${index}`);
 }
 
-function getBlockTitle(block: OverlayBlock, fallback: string): string {
-  const candidate = block.label ?? block.type ?? block.category;
-  return typeof candidate === "string" && candidate.trim()
-    ? candidate
-    : fallback;
-}
-
-function getBlockPreview(block: OverlayBlock): string | null {
-  const candidate = block.text ?? block.content ?? block.corrected_text;
-  return typeof candidate === "string" && candidate.trim() ? candidate : null;
-}
-
-export function OverlayPanel({
+export function ArtifactPanel({
   hasActiveContext,
   artifacts,
   selectedArtifact,
@@ -48,19 +37,19 @@ export function OverlayPanel({
   onRefreshArtifacts,
   onToggleOverlay,
   onSelectBlock,
-}: OverlayPanelProps) {
+}: ArtifactPanelProps) {
   const pageBlocks = blocks
     .map((block, index) => ({ block, index }))
     .filter(({ block }) =>
       typeof block.page_index === "number"
-        ? block.page_index === currentPage
+        ? block.page_index + 1 === currentPage
         : true,
     );
 
   if (!hasActiveContext) {
     return (
       <div className="flex h-full items-center justify-center px-4 text-center text-xs text-slate-400">
-        PDF를 업로드하면 생성된 JSON 오버레이를 확인할 수 있습니다.
+        Upload a file to view the generated JSON overlay.
       </div>
     );
   }
@@ -71,16 +60,29 @@ export function OverlayPanel({
       <div className="space-y-2 border-b border-slate-200 bg-white p-3">
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-semibold text-slate-700">
-            아티팩트 (JSON)
+            Artifacts (JSON)
           </span>
           <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={onRefreshArtifacts}
               disabled={isLoadingList}
-              className="rounded border border-slate-200 px-2 py-0.5 text-[11px] text-slate-600 hover:bg-slate-50 disabled:opacity-40"
+              title="새로고침"
+              aria-label="아티팩트 목록 새로고침"
+              className="rounded border border-slate-200 p-1 text-slate-600 hover:bg-slate-50 disabled:opacity-40"
             >
-              새로고침
+              <svg
+                className={`h-3.5 w-3.5 ${isLoadingList ? "animate-spin" : ""}`}
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
+                <path d="M21 3v5h-5" />
+              </svg>
             </button>
             <button
               type="button"
@@ -108,10 +110,10 @@ export function OverlayPanel({
         >
           <option value="">
             {isLoadingList
-              ? "목록 불러오는 중..."
+              ? "Loading artifacts..."
               : artifacts.length === 0
-                ? "생성된 아티팩트 없음"
-                : "아티팩트를 선택하세요"}
+                ? "No artifacts available."
+                : "Select an artifact "}
           </option>
           {artifacts.map((item) => (
             <option key={item.filename} value={item.filename}>
@@ -131,52 +133,28 @@ export function OverlayPanel({
       <div className="flex-1 overflow-y-auto p-3">
         {isLoadingJson ? (
           <div className="py-6 text-center text-xs text-slate-400">
-            JSON 데이터를 불러오는 중...
+            Loading JSON...
           </div>
         ) : !selectedArtifact ? (
           <div className="py-6 text-center text-xs text-slate-400">
-            상단에서 오버레이할 JSON 파일을 선택하세요.
+            Select a JSON to overlay.
           </div>
         ) : pageBlocks.length === 0 ? (
           <div className="py-6 text-center text-xs text-slate-400">
-            현재 페이지({currentPage}p)에 해당하는 블록이 없습니다.
+            No blocks found for page {currentPage}.
           </div>
         ) : (
           <ul className="space-y-2">
             {pageBlocks.map(({ block, index }) => {
               const id = getBlockId(block, index);
-              const title = getBlockTitle(block, id);
-              const preview = getBlockPreview(block);
-              const isSelected = selectedBlockId === id;
-
               return (
-                <li key={id}>
-                  <button
-                    type="button"
-                    onClick={() => onSelectBlock(isSelected ? null : id)}
-                    className={`w-full rounded-md border p-2.5 text-left text-xs transition-colors ${
-                      isSelected
-                        ? "border-blue-600 bg-blue-50"
-                        : "border-slate-200 bg-white hover:bg-slate-50"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="truncate font-semibold text-slate-800">
-                        {title}
-                      </span>
-                      {Array.isArray(block.bbox) && (
-                        <span className="shrink-0 font-mono text-[10px] text-slate-400">
-                          [{block.bbox.map((v) => Math.round(v)).join(", ")}]
-                        </span>
-                      )}
-                    </div>
-                    {preview && (
-                      <p className="mt-1 line-clamp-2 text-[11px] text-slate-600">
-                        {preview}
-                      </p>
-                    )}
-                  </button>
-                </li>
+                <ArtifactBlockCard
+                  key={id}
+                  id={id}
+                  block={block}
+                  isSelected={selectedBlockId === id}
+                  onSelect={onSelectBlock}
+                />
               );
             })}
           </ul>

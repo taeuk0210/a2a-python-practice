@@ -11,7 +11,8 @@ import { useFileUpload } from "../hooks/useFileUpload";
 import type { RightPanelTab } from "../types";
 
 export default function WorkspaceRoute() {
-  const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [isPanelOpen, setIsPanelOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<RightPanelTab>("chat");
 
   const {
@@ -26,6 +27,7 @@ export default function WorkspaceRoute() {
   const {
     currentPage,
     totalPages,
+    setTotalPages,
     zoom,
     selectedBlockId,
     setSelectedBlockId,
@@ -38,6 +40,13 @@ export default function WorkspaceRoute() {
     resetZoom,
     resetViewer,
   } = useBlockSelection();
+
+  function handleSelectedBlockId(id: string | null) {
+    setSelectedBlockId(id);
+    if (typeof id === "string") {
+      setActiveTab("overlay");
+    }
+  }
 
   const {
     artifacts,
@@ -96,7 +105,9 @@ export default function WorkspaceRoute() {
     <div className="flex h-screen flex-col overflow-hidden bg-slate-50">
       <AppHeader
         isSidebarOpen={isSidebarOpen}
+        isPanelOpen={isPanelOpen}
         onToggleSidebar={() => setIsSidebarOpen((prev) => !prev)}
+        onTogglePanel={()=>setIsPanelOpen((prev) => !prev)}
         activeContext={activeContext}
       />
 
@@ -110,12 +121,14 @@ export default function WorkspaceRoute() {
         />
 
         <PdfWorkspace
+          setIsPanelOpen={setIsPanelOpen}
           activeContext={activeContext}
           isUploading={isUploading}
           uploadError={uploadError}
           onFileSelect={(file) => void upload(file)}
           currentPage={currentPage}
           totalPages={totalPages}
+          setTotalPages={setTotalPages}
           zoom={zoom}
           blocks={blocks}
           selectedBlockId={selectedBlockId}
@@ -126,10 +139,11 @@ export default function WorkspaceRoute() {
           onZoomOut={zoomOut}
           onResetZoom={resetZoom}
           onToggleOverlay={toggleOverlay}
-          onSelectBlock={setSelectedBlockId}
+          onSelectBlock={handleSelectedBlockId}
         />
 
         <PanelContainer
+          isOpen={isPanelOpen}
           activeTab={activeTab}
           onChangeTab={setActiveTab}
           hasActiveContext={Boolean(activeContext)}
@@ -149,7 +163,7 @@ export default function WorkspaceRoute() {
           onSelectArtifact={(artifact) => void selectArtifact(artifact)}
           onRefreshArtifacts={() => void refreshArtifacts()}
           onToggleOverlay={toggleOverlay}
-          onSelectBlock={setSelectedBlockId}
+          onSelectBlock={handleSelectedBlockId}
         />
       </main>
     </div>

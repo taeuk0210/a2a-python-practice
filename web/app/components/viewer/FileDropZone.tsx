@@ -79,11 +79,11 @@ export function FileDropZone({
 
         <p className="text-sm font-semibold text-slate-900">
           {isUploading
-            ? "PDF를 업로드하고 있습니다..."
-            : "PDF 파일을 여기로 드래그하거나 클릭하세요"}
+            ? "Uploading file..."
+            : "Drag and drop"}
         </p>
         <p className="mt-1 text-xs text-slate-500">
-          업로드 시 새로운 Context가 생성되며 좌측 목록에 추가됩니다.
+          Uploading creates a new Context and adds it to the left list.
         </p>
 
         {error && (

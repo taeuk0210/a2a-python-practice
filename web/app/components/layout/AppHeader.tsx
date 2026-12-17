@@ -2,13 +2,17 @@ import type { ContextItem } from "../../types";
 
 interface AppHeaderProps {
   isSidebarOpen: boolean;
+  isPanelOpen: boolean;
   onToggleSidebar: () => void;
+  onTogglePanel: () => void;
   activeContext: ContextItem | null;
 }
 
 export function AppHeader({
   isSidebarOpen,
+  isPanelOpen,
   onToggleSidebar,
+  onTogglePanel,
   activeContext,
 }: AppHeaderProps) {
   return (
@@ -17,7 +21,7 @@ export function AppHeader({
         <button
           type="button"
           onClick={onToggleSidebar}
-          aria-label={isSidebarOpen ? "사이드바 닫기" : "사이드바 열기"}
+          aria-label={isSidebarOpen ? "close sidebar" : "open sidebar"}
           className="flex h-8 w-8 items-center justify-center rounded-md text-slate-600 hover:bg-slate-100 hover:text-slate-900"
         >
           <svg
@@ -35,7 +39,7 @@ export function AppHeader({
         </button>
 
         <span className="text-sm font-semibold tracking-tight text-slate-900">
-          Doc Parsing Agent
+          DocAgent Beta
         </span>
 
         {activeContext && (
@@ -59,16 +63,25 @@ export function AppHeader({
         )}
       </div>
 
-      <div className="flex items-center gap-2 text-xs text-slate-500">
-        {activeContext ? (
-          <span className="flex items-center gap-1.5">
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-            활성 Context
-          </span>
-        ) : (
-          <span>문서를 업로드해 시작하세요</span>
-        )}
-      </div>
+        <button
+          type="button"
+          onClick={onTogglePanel}
+          aria-label={isPanelOpen ? "close panel" : "open panel"}
+          className="flex h-8 w-8 items-center justify-center rounded-md text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+        >
+          <svg
+            className="h-4 w-4"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <rect width="18" height="18" x="3" y="3" rx="2" />
+            <path d="M15 3v18" />
+          </svg>
+        </button>
     </header>
   );
 }
