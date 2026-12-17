@@ -108,7 +108,9 @@ def group_block_by_vlm(
             group = group.model_dump()
 
             source_blocks = [
-                block_map[bid] for bid in group["source_ids"] if bid in block_map
+                block_map[bid]
+                for bid in group["source_ids"]
+                if bid in block_map and bid not in grouped_ids
             ]
             if not source_blocks:
                 continue
@@ -200,7 +202,9 @@ def correct_block_by_vlm(
             ),
         )
 
-        correct_map = {res["block_id"]: res for res in (response.parsed or [])}
+        correct_map = {
+            res.block_id: res.model_dump() for res in (response.parsed or [])
+        }
 
         for old_block in block_chunk:
             block_id = old_block["block_id"]
@@ -210,7 +214,7 @@ def correct_block_by_vlm(
             if correct_block is not None:
                 corrected.append(
                     {
-                        **block,
+                        **old_block,
                         "block_type": correct_block["block_type"],
                         "old_text": old_text,
                         "text": correct_block["text"],
@@ -219,7 +223,7 @@ def correct_block_by_vlm(
             else:
                 corrected.append(
                     {
-                        **block,
+                        **old_block,
                         "old_text": old_text,
                         "text": old_text,
                     }

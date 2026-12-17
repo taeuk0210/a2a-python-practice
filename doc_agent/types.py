@@ -21,6 +21,7 @@ def _upsert(
 
 
 class DocAgentState(AgentState):
+    upload_file_dir: str
     artifacts: Annotated[list[DocArtifact], _upsert]
 
 

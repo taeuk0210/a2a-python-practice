@@ -390,7 +390,7 @@ def crop_block_from_pdf(
     - O: Page cropping with block bbox overlay
     - B: block bbox cropping"""
 
-    cropped_json_path = input_pdf_path.replace("pdf", f"crop.{mode}.json")
+    cropped_json_path = input_pdf_path.replace("pdf", f"crop{mode}.json")
 
     blocks = json_load(parsed_json_path)
     page_indices = _get_page_indices(blocks)

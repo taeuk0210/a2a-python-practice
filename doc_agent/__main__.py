@@ -24,7 +24,7 @@ load_dotenv()
 
 DOC_AGENT_HOST = os.environ["DOC_AGENT_HOST"]
 DOC_AGENT_PORT = os.environ["DOC_AGENT_PORT"]
-DOC_AGENT_ENDPOINT = os.environ["DOC_AGENT_ENDPOINT"]
+DOC_AGENT_A2A_ENDPOINT = os.environ["DOC_AGENT_A2A_ENDPOINT"]
 
 
 handler = logging.StreamHandler()
@@ -73,7 +73,7 @@ def main(host: str, port: str):
         routes.extend(
             create_jsonrpc_routes(
                 request_handler=request_handler,
-                rpc_url=DOC_AGENT_ENDPOINT,
+                rpc_url=DOC_AGENT_A2A_ENDPOINT,
             )
         )
 

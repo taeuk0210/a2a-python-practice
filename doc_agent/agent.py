@@ -46,7 +46,7 @@ class DocAgent(BaseAgent):
     DESCRIPTION = "Support for document-related processing."
     SUPPORTED_INTERFACES = [
         {
-            "url": os.environ["DOC_AGENT_URL"],
+            "url": os.environ["DOC_AGENT_A2A_URL"],
             "protocol_binding": "JSONRPC",
             "protocol_version": "2.0",
         }
@@ -114,7 +114,7 @@ class DocAgent(BaseAgent):
                 "thread_id": req.context_id,
                 "upload_file_dir": os.path.join(DOC_AGENT_CACHE, req.context_id),
             },
-            "recursion_limit": 15,
+            "recursion_limit": 25,
         }
         try:
             # response tool call

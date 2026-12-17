@@ -21,7 +21,6 @@ from doc_agent.utils import json_load
 
 @tool
 def check_artifacts_tool(
-    config: RunnableConfig,
     state: Annotated[dict, InjectedState],
 ):
     """Use this tool for checking your upload file list current session.
@@ -31,7 +30,7 @@ def check_artifacts_tool(
     Returns:
         String, json-dumped filename list.
     """
-    upload_file_dir = config["configurable"]["upload_file_dir"]
+    upload_file_dir = state["upload_file_dir"]
     os.makedirs(upload_file_dir, exist_ok=True)
 
     artifacts = state.get("artifacts", [])
@@ -46,7 +45,7 @@ def check_artifacts_tool(
 
 @tool
 def upload_file_tool(
-    config: RunnableConfig,
+    upload_file_dir: Annotated[str, InjectedState("upload_file_dir")],
     tool_call_id: Annotated[str, InjectedToolCallId],
     upload_pdf_path: str,
 ):
@@ -58,7 +57,6 @@ def upload_file_tool(
     Returns:
         Command. Updates the state with uploaded file artifact and tool message.
     """
-    upload_file_dir = config["configurable"]["upload_file_dir"]
     filename = os.path.basename(upload_pdf_path)
     os.makedirs(upload_file_dir, exist_ok=True)
 
@@ -67,6 +65,7 @@ def upload_file_tool(
 
     return Command(
         update={
+            "upload_file_dir": upload_file_dir,
             "artifacts": [
                 {
                     "step": "upload",
@@ -86,7 +85,7 @@ def upload_file_tool(
 
 @tool
 def check_json_tool(
-    config: RunnableConfig,
+    upload_file_dir: Annotated[str, InjectedState("upload_file_dir")],
     json_filename: str,
     page_index: int = 0,
 ) -> str:
@@ -113,7 +112,7 @@ def check_json_tool(
             return f"{s[:max_len]}...(truncated)" if len(s) > max_len else obj
         return obj
 
-    jsonpath = os.path.join(config["configurable"]["upload_file_dir"], json_filename)
+    jsonpath = os.path.join(upload_file_dir, json_filename)
 
     data = json_load(jsonpath)
     data = [_truncate_values(d) for d in data if d["page_index"] == page_index]
@@ -123,7 +122,7 @@ def check_json_tool(
 
 @tool
 def parse_block_from_pdf_tool(
-    config: RunnableConfig,
+    upload_file_dir: Annotated[str, InjectedState("upload_file_dir")],
     tool_call_id: Annotated[str, InjectedToolCallId],
     pdf_filename: str,
     page_indices: list[int] | None = None,
@@ -151,9 +150,7 @@ def parse_block_from_pdf_tool(
             artifacts: Appends parsed JSON filename metadata.
     """
 
-    input_pdf_path = os.path.join(
-        config["configurable"]["upload_file_dir"], pdf_filename
-    )
+    input_pdf_path = os.path.join(upload_file_dir, pdf_filename)
 
     parsed_json_path = parse_block_from_pdf(
         input_pdf_path=input_pdf_path,
@@ -185,7 +182,7 @@ def parse_block_from_pdf_tool(
 
 @tool
 def crop_block_from_pdf_tool(
-    config: RunnableConfig,
+    upload_file_dir: Annotated[str, InjectedState("upload_file_dir")],
     tool_call_id: Annotated[str, InjectedToolCallId],
     pdf_filename: str,
     json_filename: str,
@@ -205,7 +202,6 @@ def crop_block_from_pdf_tool(
         Command. Updates the state with:
             artifacts: Appends cropped JSON filename metadata.
     """
-    upload_file_dir = config["configurable"]["upload_file_dir"]
     input_pdf_path = os.path.join(upload_file_dir, pdf_filename)
     parsed_json_path = os.path.join(upload_file_dir, json_filename)
 
@@ -237,7 +233,7 @@ def crop_block_from_pdf_tool(
 
 @tool
 def group_block_by_vlm_tool(
-    config: RunnableConfig,
+    upload_file_dir: Annotated[str, InjectedState("upload_file_dir")],
     tool_call_id: Annotated[str, InjectedToolCallId],
     parsed_json_filename: str,
     cropped_json_filename: str,
@@ -252,7 +248,6 @@ def group_block_by_vlm_tool(
         Command. Updates the state with:
             artifacts: Appends grouped JSON filename metadata.
     """
-    upload_file_dir = config["configurable"]["upload_file_dir"]
     parsed_json_path = os.path.join(upload_file_dir, parsed_json_filename)
     cropped_json_path = os.path.join(upload_file_dir, cropped_json_filename)
 
@@ -283,7 +278,7 @@ def group_block_by_vlm_tool(
 
 @tool
 def correct_block_by_vlm_tool(
-    config: RunnableConfig,
+    upload_file_dir: Annotated[str, InjectedState("upload_file_dir")],
     tool_call_id: Annotated[str, InjectedToolCallId],
     parsed_json_filename: str,
     cropped_json_filename: str,
@@ -298,7 +293,6 @@ def correct_block_by_vlm_tool(
         Command. Updates the state with:
             artifacts: Appends corrected JSON filename metadata.
     """
-    upload_file_dir = config["configurable"]["upload_file_dir"]
     parsed_json_path = os.path.join(upload_file_dir, parsed_json_filename)
     cropped_json_path = os.path.join(upload_file_dir, cropped_json_filename)
 
@@ -329,7 +323,7 @@ def correct_block_by_vlm_tool(
 
 @tool
 def inspect_block_by_vlm_tool(
-    config: RunnableConfig,
+    upload_file_dir: Annotated[str, InjectedState("upload_file_dir")],
     tool_call_id: Annotated[str, InjectedToolCallId],
     pdf_filename: str,
     json_filename: str,
@@ -343,7 +337,6 @@ def inspect_block_by_vlm_tool(
     Returns:
         Command containing the VLM inspection verdict and suggested threshold adjustments.
     """
-    upload_file_dir = config["configurable"]["upload_file_dir"]
     input_pdf_path = os.path.join(upload_file_dir, pdf_filename)
     parsed_json_path = os.path.join(upload_file_dir, json_filename)
 
@@ -372,7 +365,7 @@ def inspect_block_by_vlm_tool(
 
 @tool
 def sample_pdf_page_tool(
-    config: RunnableConfig,
+    upload_file_dir: Annotated[str, InjectedState("upload_file_dir")],
     tool_call_id: Annotated[str, InjectedToolCallId],
     pdf_filename: str,
     sample_size: int,
@@ -392,7 +385,6 @@ def sample_pdf_page_tool(
         Command. Updates the state with:
             artifacts: Appends sample PDF filename metadata.
     """
-    upload_file_dir = config["configurable"]["upload_file_dir"]
     src_pdf_path = os.path.join(upload_file_dir, pdf_filename)
 
     # TODO: Implement sample pdf page in pdf engines
