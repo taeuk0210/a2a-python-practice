@@ -1,3 +1,4 @@
+from enum import StrEnum
 from typing import Literal, Annotated
 
 from pydantic import BaseModel
@@ -25,11 +26,23 @@ class DocAgentState(AgentState):
     artifacts: Annotated[list[DocArtifact], _upsert]
 
 
+class DocAgentStatus(StrEnum):
+    INPUT_REQUIRED = "INPUT_REQUIRED"
+    WORKING = "WORKING"
+    FAILED = "FAILED"
+    COMPLETED = "COMPLETED"
+
+
 class DocAgentRequest(BaseModel):
     context_id: str
     user_input: str
 
 
+class DocAgentToolCall(BaseModel):
+    status: DocAgentStatus
+    message: str
+
+
 class DocAgentResponse(BaseModel):
-    status: Literal["INPUT_REQUIRED", "WORKING", "FAILED", "COMPLETED"]
+    status: DocAgentStatus
     message: str

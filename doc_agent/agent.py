@@ -131,29 +131,28 @@ class DocAgent(BaseAgent):
                             f'- ID: {tc["id"][:10]} Tool: {tc["name"]}({args_str})'
                         )
 
-                    yield DocAgentResponse(
-                        status="WORKING",
-                        message=f'Tool call...\n{"\n - ".join(
+                    yield {
+                        "status": "WORKING",
+                        "message": f'Tool call...\n{"\n - ".join(
                         tc for tc in tool_calls
-                    )}',
-                    )
-
+                        )}',
+                    }
                 elif isinstance(message, ToolMessage):
-                    yield DocAgentResponse(
-                        status="WORKING",
-                        message=f"Tool message...\n{message.content}",
-                    )
+                    yield {
+                        "status": "WORKING",
+                        "message": f"Tool message...\n{message.content}",
+                    }
 
             # response final
             current_state = await self.graph.aget_state(config)
             response = current_state.values.get("structured_response")
             if isinstance(response, DocAgentResponse):
+                yield response.model_dump()
+            else:
                 yield response
-            elif isinstance(response, dict):
-                yield DocAgentResponse.model_validate(response)
 
         except GraphRecursionError:
-            yield DocAgentResponse(
-                status="FAILED",
-                message="재귀 호출이 최대치에 도달하여 작업이 종료되었습니다.",
-            )
+            yield {
+                "status": "FAILED",
+                "message": "재귀 호출이 최대치에 도달하여 작업이 종료되었습니다.",
+            }
